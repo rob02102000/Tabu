@@ -1,0 +1,1854 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<script>
+(function() {
+    if (window.__htmlToApkCleartextHooked) return;
+    window.__htmlToApkCleartextHooked = true;
+
+    var PROXY_PREFIX = 'https://appassets.androidplatform.net/__cleartext_proxy__/?url=';
+
+    function toProxyUrl(url) {
+        if (!url) return url;
+        if (typeof url === 'string') {
+            if (url.startsWith('http://')) {
+                return PROXY_PREFIX + encodeURIComponent(url);
+            }
+            return url;
+        }
+        try {
+            var str = url.toString();
+            if (str.startsWith('http://')) {
+                return PROXY_PREFIX + encodeURIComponent(str);
+            }
+        } catch (_) {}
+        return url;
+    }
+
+    function fromProxyUrl(url) {
+        if (!url || typeof url !== 'string') return url;
+        if (url.startsWith(PROXY_PREFIX)) {
+            try {
+                return decodeURIComponent(url.substring(PROXY_PREFIX.length));
+            } catch (_) {}
+        }
+        return url;
+    }
+
+    if (typeof window.fetch === 'function') {
+        var origFetch = window.fetch;
+        window.fetch = function(input, init) {
+            try {
+                if (typeof input === 'string') {
+                    input = toProxyUrl(input);
+                } else if (typeof URL !== 'undefined' && input instanceof URL) {
+                    input = toProxyUrl(input.toString());
+                } else if (input && typeof input.url === 'string' && input.url.startsWith('http://')) {
+                    var newUrl = toProxyUrl(input.url);
+                    input = new Request(newUrl, input);
+                }
+            } catch (_) {}
+            return origFetch.call(this, input, init);
+        };
+    }
+
+    if (typeof window.XMLHttpRequest === 'function') {
+        var origOpen = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function(method, url, async, user, password) {
+            this.__originalUrl = url;
+            var proxied = toProxyUrl(typeof url === 'string' ? url : (url ? url.toString() : url));
+            return origOpen.call(this, method, proxied, async !== false, user, password);
+        };
+    }
+
+    try {
+        var mediaProto = window.HTMLMediaElement && window.HTMLMediaElement.prototype;
+        if (mediaProto) {
+            var mediaSrcDesc = Object.getOwnPropertyDescriptor(mediaProto, 'src');
+            if (mediaSrcDesc && mediaSrcDesc.set) {
+                var origMediaSet = mediaSrcDesc.set;
+                var origMediaGet = mediaSrcDesc.get;
+                Object.defineProperty(mediaProto, 'src', {
+                    get: function() {
+                        return fromProxyUrl(origMediaGet.call(this));
+                    },
+                    set: function(val) {
+                        return origMediaSet.call(this, toProxyUrl(val));
+                    },
+                    configurable: true,
+                    enumerable: true
+                });
+            }
+            var currentSrcDesc = Object.getOwnPropertyDescriptor(mediaProto, 'currentSrc');
+            if (currentSrcDesc && currentSrcDesc.get) {
+                var origCurrentSrcGet = currentSrcDesc.get;
+                Object.defineProperty(mediaProto, 'currentSrc', {
+                    get: function() {
+                        return fromProxyUrl(origCurrentSrcGet.call(this));
+                    },
+                    configurable: true,
+                    enumerable: true
+                });
+            }
+        }
+    } catch (_) {}
+
+    try {
+        var sourceProto = window.HTMLSourceElement && window.HTMLSourceElement.prototype;
+        if (sourceProto) {
+            var sourceSrcDesc = Object.getOwnPropertyDescriptor(sourceProto, 'src');
+            if (sourceSrcDesc && sourceSrcDesc.set) {
+                var origSourceSet = sourceSrcDesc.set;
+                var origSourceGet = sourceSrcDesc.get;
+                Object.defineProperty(sourceProto, 'src', {
+                    get: function() {
+                        return fromProxyUrl(origSourceGet.call(this));
+                    },
+                    set: function(val) {
+                        return origSourceSet.call(this, toProxyUrl(val));
+                    },
+                    configurable: true,
+                    enumerable: true
+                });
+            }
+        }
+    } catch (_) {}
+
+    try {
+        var origSetAttr = Element.prototype.setAttribute;
+        var origGetAttr = Element.prototype.getAttribute;
+        Element.prototype.setAttribute = function(name, val) {
+            if (typeof name === 'string' && name.toLowerCase() === 'src') {
+                var tag = this.tagName ? this.tagName.toLowerCase() : '';
+                if (tag === 'video' || tag === 'audio' || tag === 'source' || tag === 'img' || tag === 'iframe') {
+                    val = toProxyUrl(val);
+                }
+            }
+            return origSetAttr.call(this, name, val);
+        };
+        Element.prototype.getAttribute = function(name) {
+            var val = origGetAttr.call(this, name);
+            if (typeof name === 'string' && name.toLowerCase() === 'src' && val) {
+                return fromProxyUrl(val);
+            }
+            return val;
+        };
+    } catch (_) {}
+
+    function rewriteMediaElement(el) {
+        try {
+            if (!el || !el.getAttribute) return;
+            var rawSrc = el.getAttribute('src');
+            if (rawSrc && rawSrc.startsWith('http://')) {
+                el.src = toProxyUrl(rawSrc);
+            }
+        } catch (_) {}
+    }
+
+    function rewriteExistingTags() {
+        try {
+            var mediaEls = document.querySelectorAll('video, audio, source, img, iframe');
+            for (var i = 0; i < mediaEls.length; i++) {
+                rewriteMediaElement(mediaEls[i]);
+            }
+        } catch (_) {}
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', rewriteExistingTags);
+    } else {
+        rewriteExistingTags();
+    }
+
+    try {
+        if (typeof MutationObserver !== 'undefined') {
+            var observer = new MutationObserver(function(mutations) {
+                for (var m = 0; m < mutations.length; m++) {
+                    var mutation = mutations[m];
+                    if (mutation.type === 'childList') {
+                        for (var a = 0; a < mutation.addedNodes.length; a++) {
+                            var node = mutation.addedNodes[a];
+                            if (node.nodeType === 1) {
+                                var tag = node.tagName ? node.tagName.toLowerCase() : '';
+                                if (tag === 'video' || tag === 'audio' || tag === 'source' || tag === 'img' || tag === 'iframe') {
+                                    rewriteMediaElement(node);
+                                }
+                                if (node.querySelectorAll) {
+                                    var children = node.querySelectorAll('video, audio, source, img, iframe');
+                                    for (var c = 0; c < children.length; c++) {
+                                        rewriteMediaElement(children[c]);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            observer.observe(document.documentElement || document, { childList: true, subtree: true });
+        }
+    } catch (_) {}
+})();
+(function() {
+    if (window.__htmlToApkDownloadInterceptor) return;
+    window.__htmlToApkDownloadInterceptor = true;
+
+    // Popup'larda AndroidAPI yoktur; yalniz indirme yapabilen dar kopru verilir.
+    function dlBridge() {
+        if (typeof AndroidAPI !== 'undefined') return AndroidAPI;
+        if (typeof HtmlToApkDownloads !== 'undefined') return HtmlToApkDownloads;
+        return null;
+    }
+
+    var blobCache = (typeof Map !== 'undefined') ? new Map() : null;
+
+    if (typeof URL !== 'undefined' && URL.createObjectURL) {
+        var origCreate = URL.createObjectURL;
+        URL.createObjectURL = function(blob) {
+            var url = origCreate.call(URL, blob);
+            if (blobCache && blob instanceof Blob) {
+                try {
+                    blobCache.set(url, blob);
+                    setTimeout(function() {
+                        try { blobCache.delete(url); } catch (_) {}
+                    }, 60000);
+                } catch (_) {}
+            }
+            return url;
+        };
+
+        if (URL.revokeObjectURL) {
+            var origRevoke = URL.revokeObjectURL;
+            URL.revokeObjectURL = function(url) {
+                setTimeout(function() {
+                    try {
+                        origRevoke.call(URL, url);
+                    } catch (_) {}
+                }, 30000);
+            };
+        }
+    }
+
+    function guessFileName(href, name, mimeType) {
+        if (name && typeof name === 'string' && name.trim() && name.trim() !== 'download') {
+            var cleanName = name.trim();
+            if (cleanName.indexOf('.') !== -1) return cleanName;
+            var extFromName = (mimeType && mimeType.indexOf('json') !== -1) ? 'json' : 'bin';
+            return cleanName + '.' + extFromName;
+        }
+        var ext = 'json';
+        if (mimeType) {
+            if (mimeType.indexOf('json') !== -1) ext = 'json';
+            else if (mimeType.indexOf('csv') !== -1) ext = 'csv';
+            else if (mimeType.indexOf('text') !== -1) ext = 'txt';
+            else if (mimeType.indexOf('pdf') !== -1) ext = 'pdf';
+            else if (mimeType.indexOf('zip') !== -1) ext = 'zip';
+            else if (mimeType.indexOf('png') !== -1) ext = 'png';
+            else if (mimeType.indexOf('jpeg') !== -1 || mimeType.indexOf('jpg') !== -1) ext = 'jpg';
+        }
+        return 'export_' + Date.now() + '.' + ext;
+    }
+
+    function handleDownload(href, filename, mimeType) {
+        if (!href || typeof href !== 'string') return;
+        var isBlob = href.startsWith('blob:');
+        var isData = href.startsWith('data:');
+        if (!isBlob && !isData) return;
+
+        var safeName = guessFileName(href, filename, mimeType);
+
+        if (isBlob && blobCache && blobCache.has(href)) {
+            try {
+                var cachedBlob = blobCache.get(href);
+                var actualMime = (cachedBlob && cachedBlob.type) ? cachedBlob.type : (mimeType || 'application/json');
+                var reader = new FileReader();
+                reader.onloadend = function() {
+                    if (reader.result && dlBridge() && dlBridge().onBlobDownloaded) {
+                        dlBridge().onBlobDownloaded(reader.result, safeName, actualMime);
+                    }
+                };
+                reader.onerror = function() {
+                    if (dlBridge() && dlBridge().downloadBlobUrl) {
+                        dlBridge().downloadBlobUrl(href, safeName, actualMime);
+                    }
+                };
+                reader.readAsDataURL(cachedBlob);
+                return;
+            } catch (_) {}
+        }
+
+        var bridge = dlBridge();
+        if (bridge) {
+            if (isData && bridge.downloadDataUri) {
+                bridge.downloadDataUri(href, safeName, mimeType || 'application/json');
+            } else if (bridge.downloadBlobUrl) {
+                bridge.downloadBlobUrl(href, safeName, mimeType || 'application/json');
+            }
+        }
+    }
+
+    document.addEventListener('click', function(e) {
+        var a = e.target && e.target.closest ? e.target.closest('a') : null;
+        if (!a || typeof a.href !== 'string') return;
+        if (a.href.startsWith('blob:') || a.href.startsWith('data:')) {
+            e.preventDefault();
+            e.stopPropagation();
+            var dl = a.getAttribute('download') || a.download || '';
+            handleDownload(a.href, dl, a.type || '');
+        }
+    }, true);
+
+    try {
+        var origClick = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function() {
+            var href = this.href;
+            if (typeof href === 'string' && (href.startsWith('blob:') || href.startsWith('data:'))) {
+                var dl = this.getAttribute('download') || this.download || '';
+                handleDownload(href, dl, this.type || '');
+                return;
+            }
+            return origClick.apply(this, arguments);
+        };
+    } catch (_) {}
+
+    try {
+        var origDispatch = HTMLAnchorElement.prototype.dispatchEvent;
+        HTMLAnchorElement.prototype.dispatchEvent = function(event) {
+            if (event && (event.type === 'click' || event === 'click')) {
+                var href = this.href;
+                if (typeof href === 'string' && (href.startsWith('blob:') || href.startsWith('data:'))) {
+                    var dl = this.getAttribute('download') || this.download || '';
+                    handleDownload(href, dl, this.type || '');
+                    return false;
+                }
+            }
+            return origDispatch.apply(this, arguments);
+        };
+    } catch (_) {}
+
+    try {
+        var origOpen = window.open;
+        window.open = function(url) {
+            if (typeof url === 'string' && (url.startsWith('blob:') || url.startsWith('data:'))) {
+                handleDownload(url, 'download', '');
+                return null;
+            }
+            return origOpen.apply(this, arguments);
+        };
+    } catch (_) {}
+
+    if (!window.showSaveFilePicker) {
+        window.showSaveFilePicker = async function(options) {
+            var suggestedName = (options && options.suggestedName) ? options.suggestedName : 'export.json';
+            var mime = 'application/json';
+            if (options && options.types && options.types[0] && options.types[0].accept) {
+                var keys = Object.keys(options.types[0].accept);
+                if (keys.length > 0) mime = keys[0];
+            }
+            return {
+                name: suggestedName,
+                createWritable: async function() {
+                    var chunks = [];
+                    return {
+                        write: async function(data) {
+                            if (data instanceof Blob) {
+                                chunks.push(data);
+                            } else if (typeof data === 'string') {
+                                chunks.push(new Blob([data], { type: mime }));
+                            } else if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+                                chunks.push(new Blob([data], { type: mime }));
+                            }
+                        },
+                        close: async function() {
+                            var finalBlob = new Blob(chunks, { type: mime });
+                            var reader = new FileReader();
+                            reader.onloadend = function() {
+                                if (reader.result && dlBridge() && dlBridge().onBlobDownloaded) {
+                                    dlBridge().onBlobDownloaded(reader.result, suggestedName, mime);
+                                }
+                            };
+                            reader.readAsDataURL(finalBlob);
+                        },
+                        abort: async function() {
+                            chunks = [];
+                        }
+                    };
+                }
+            };
+        };
+    }
+})();
+window.print = function() { AndroidAPI.printPage(); };
+(function() {
+    if (window.__htmlToApkWebApiShim || typeof AndroidAPI === 'undefined') return;
+    window.__htmlToApkWebApiShim = true;
+    var seq = 0;
+    function nextId(prefix) { seq += 1; return prefix + '_' + Date.now() + '_' + seq; }
+    function once(eventName, match, timeoutMs) {
+        return new Promise(function(resolve, reject) {
+            var timer = null;
+            function handler(e) {
+                var d = e && e.detail;
+                if (match && !match(d)) return;
+                window.removeEventListener(eventName, handler);
+                if (timer) clearTimeout(timer);
+                resolve(d || {});
+            }
+            window.addEventListener(eventName, handler);
+            if (timeoutMs) {
+                timer = setTimeout(function() {
+                    window.removeEventListener(eventName, handler);
+                    reject(new DOMException('Timed out', 'AbortError'));
+                }, timeoutMs);
+            }
+        });
+    }
+
+    // --- navigator.share ---
+    if (!navigator.share) {
+        var safeFileName = function(name) {
+            var n = String(name || 'file').replace(/[\\\\/:*?"<>|]/g, '_').replace(/\.\.+/g, '_');
+            return n || 'file';
+        };
+        var shareResult = function() {
+            return once('shareResult', null, 30000).then(function(d) {
+                if (!d.success) throw new DOMException(d.error || 'share_failed', 'AbortError');
+            });
+        };
+        navigator.canShare = function(data) {
+            if (!data) return false;
+            if (data.files && data.files.length) return data.files.length === 1;
+            return !!(data.title || data.text || data.url);
+        };
+        navigator.share = function(data) {
+            data = data || {};
+            if (!navigator.canShare(data)) {
+                return Promise.reject(new TypeError('navigator.share: nothing to share'));
+            }
+            if (data.files && data.files.length) {
+                var file = data.files[0];
+                return new Promise(function(resolve, reject) {
+                    var reader = new FileReader();
+                    reader.onload = function() {
+                        var pending = shareResult();
+                        AndroidAPI.shareFileFromBase64(safeFileName(file.name), String(reader.result),
+                            file.type || 'application/octet-stream');
+                        pending.then(resolve, reject);
+                    };
+                    reader.onerror = function() { reject(new DOMException('read_failed', 'DataError')); };
+                    reader.readAsDataURL(file);
+                });
+            }
+            var text = [data.title, data.text, data.url].filter(function(v) { return !!v; }).join('\n');
+            var pending = shareResult();
+            AndroidAPI.shareText(text);
+            return pending;
+        };
+    }
+
+    // --- Notification ---
+    if (typeof window.Notification === 'undefined') {
+        var NOTIF_PERMISSION = 'android.permission.POST_NOTIFICATIONS';
+        var cachedPermission = null;
+        var currentPermission = function() {
+            if (cachedPermission) return cachedPermission;
+            try { return AndroidAPI.hasPermission(NOTIF_PERMISSION) ? 'granted' : 'default'; } catch (_) { return 'default'; }
+        };
+        var ShimNotification = function(title, options) {
+            if (!(this instanceof ShimNotification)) throw new TypeError("Failed to construct 'Notification'");
+            options = options || {};
+            this.title = String(title);
+            this.body = options.body ? String(options.body) : '';
+            this.tag = options.tag || '';
+            this.data = options.data;
+            this.onclick = null; this.onshow = null; this.onerror = null; this.onclose = null;
+            this._listeners = {};
+            this._id = null;
+            var self = this;
+            if (currentPermission() !== 'granted') {
+                setTimeout(function() { self._fire('error'); }, 0);
+                return;
+            }
+            once('notificationResult', function(d) { return d && d.action === 'post'; }, 10000).then(function(d) {
+                if (d.success) { self._id = d.notificationId; self._fire('show'); } else { self._fire('error'); }
+            }, function() { self._fire('error'); });
+            AndroidAPI.showNotification(this.title, this.body, '');
+        };
+        ShimNotification.prototype.addEventListener = function(type, fn) {
+            (this._listeners[type] = this._listeners[type] || []).push(fn);
+        };
+        ShimNotification.prototype.removeEventListener = function(type, fn) {
+            var list = this._listeners[type] || [];
+            var i = list.indexOf(fn);
+            if (i >= 0) list.splice(i, 1);
+        };
+        ShimNotification.prototype._fire = function(type) {
+            var ev = { type: type, target: this };
+            var handler = this['on' + type];
+            if (typeof handler === 'function') { try { handler.call(this, ev); } catch (_) {} }
+            (this._listeners[type] || []).slice().forEach(function(fn) { try { fn.call(this, ev); } catch (_) {} }, this);
+        };
+        ShimNotification.prototype.close = function() {
+            if (this._id !== null) { try { AndroidAPI.cancelNotification(this._id); } catch (_) {} }
+            this._fire('close');
+        };
+        Object.defineProperty(ShimNotification, 'permission', { get: currentPermission });
+        ShimNotification.maxActions = 0;
+        ShimNotification.requestPermission = function(callback) {
+            var id = nextId('webNotification');
+            var pending = once('permissionResult', function(d) { return d && d.callbackId === id; }, 120000)
+                .then(function(d) { cachedPermission = d.granted ? 'granted' : 'denied'; return cachedPermission; },
+                      function() { return currentPermission(); });
+            AndroidAPI.requestNotificationPermission(id);
+            if (typeof callback === 'function') pending.then(callback);
+            return pending;
+        };
+        window.Notification = ShimNotification;
+    }
+
+    // --- screen.orientation.lock / unlock ---
+    if (typeof HtmlToApkWebCompat !== 'undefined' && window.screen && screen.orientation) {
+        try {
+            screen.orientation.lock = function(type) {
+                var error = HtmlToApkWebCompat.lockOrientation(String(type));
+                if (error) {
+                    return Promise.reject(error === 'invalid_orientation'
+                        ? new TypeError('Invalid orientation: ' + type)
+                        : new DOMException(error, 'NotSupportedError'));
+                }
+                return Promise.resolve();
+            };
+            screen.orientation.unlock = function() { HtmlToApkWebCompat.unlockOrientation(); };
+        } catch (_) {}
+    }
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Jogo do Magnata</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#0b2e24;--bg2:#071f18;--panel:#123c30;--panel2:#0e3328;--gold:#f5c542;--gold2:#d99a16;
+  --cream:#fff8e6;--muted:#bfe3d4;--red:#e5484d;--green:#2fbf71;--ink:#17352a;
+  --bottom-pad:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+html,body{margin:0;padding:0}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--cream);
+  background:radial-gradient(120% 60% at 50% 0%,#175c45 0%,var(--bg) 55%,var(--bg2) 100%);
+  min-height:100vh;padding-bottom:calc(18px + var(--bottom-pad));
+}
+button,input,select,textarea{font:inherit}
+button{min-height:40px;cursor:pointer;border:0;border-radius:12px;padding:10px 14px;font-weight:700}
+button:disabled{opacity:.45;cursor:not-allowed}
+.wrap{max-width:620px;margin:0 auto;padding:10px 10px 0}
+.top{display:flex;align-items:center;gap:10px;padding:8px 2px 4px}
+.top .logo{font-size:34px;line-height:1}
+.top h1{font-size:24px;margin:0;letter-spacing:.2px;color:var(--gold)}
+.top p{margin:1px 0 0;font-size:12.5px;color:var(--muted)}
+.card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid #ffffff22;border-radius:18px;padding:14px;margin:12px 0;box-shadow:0 10px 24px #00000055}
+.card h2{margin:0 0 8px;font-size:18px;color:var(--gold)}
+.card p{margin:6px 0;font-size:14px;line-height:1.45;color:#eaf7f0}
+.btn-gold{background:linear-gradient(180deg,#ffd968,var(--gold2));color:#3a2703;width:100%;font-size:17px;padding:14px;box-shadow:0 6px 0 #8a5d07}
+.btn-gold:active{transform:translateY(3px);box-shadow:0 3px 0 #8a5d07}
+.btn-soft{background:#ffffff1c;color:var(--cream);border:1px solid #ffffff33}
+.btn-green{background:linear-gradient(180deg,#3ddc84,#1d9e57);color:#05351b}
+.btn-red{background:linear-gradient(180deg,#ff7a7e,#d92d20);color:#fff}
+.btn-wa{background:linear-gradient(180deg,#3ee06f,#1da851);color:#04331a;width:100%;font-size:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1}
+.seg{display:flex;gap:6px;background:#00000040;padding:5px;border-radius:14px;margin:8px 0}
+.seg button{flex:1;background:transparent;color:var(--muted);border-radius:10px;font-size:13.5px;padding:9px 4px}
+.seg button.on{background:var(--gold);color:#3a2703}
+label.lab{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px;font-weight:700}
+input[type=text],select,textarea{width:100%;min-height:42px;border-radius:10px;border:1px solid #ffffff33;background:#06231a;color:var(--cream);padding:9px 10px}
+textarea{min-height:84px;font-size:12px;word-break:break-all;resize:vertical}
+.player-setup{display:grid;grid-template-columns:1fr 92px;gap:8px;margin:8px 0;align-items:center}
+.player-setup .who{font-size:12px;color:var(--muted);grid-column:1/-1;margin-bottom:-4px}
+.steps{margin:8px 0;padding-left:20px;font-size:14px;line-height:1.55}
+.small{font-size:12.5px;color:var(--muted);line-height:1.45}
+.hidden{display:none!important}
+/* ---------- tabuleiro ---------- */
+#turnBanner{text-align:center;font-weight:800;font-size:16px;padding:9px;border-radius:14px;background:#00000045;border:1px solid #ffffff22;margin:10px 0 8px}
+#boardWrap{width:min(97vw,560px);margin:0 auto}
+#board{display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(9,1fr);aspect-ratio:1;background:#0a2a20;border:3px solid var(--gold2);border-radius:14px;overflow:hidden;box-shadow:0 14px 30px #00000077}
+.tile{position:relative;background:var(--cream);color:var(--ink);border:1px solid #00000022;padding:2px 1px;overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center}
+.tile .bar{width:100%;height:22%;min-height:5px;border-radius:2px;margin-bottom:1px;flex:none}
+.tile .nm{font-size:clamp(6.5px,1.9vw,10px);font-weight:800;line-height:1.05}
+.tile .pr{font-size:clamp(6px,1.7vw,9px);color:#5b6b62;font-weight:700}
+.tile .ic{font-size:clamp(11px,3.4vw,19px);line-height:1.15}
+.tile .houses{font-size:clamp(6px,1.8vw,9px);line-height:1;min-height:8px}
+.tile .ownerDot{width:9px;height:9px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px #0006;position:absolute;top:2px;right:2px}
+.tile .pawns{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;flex-wrap:wrap;line-height:1}
+.pawn{font-size:clamp(12px,3.8vw,21px);filter:drop-shadow(0 1px 1px #0009);transition:transform .15s}
+.pawn.hop{transform:translateY(-7px) scale(1.25)}
+.tile.special{background:#ffeec2}
+.tile.jailTile{background:#e8e2d4}
+#center{grid-column:2/9;grid-row:2/9;background:radial-gradient(90% 90% at 50% 35%,#1a6b4e,#0b3527);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:10px;text-align:center}
+#center .ctitle{font-weight:900;color:var(--gold);font-size:clamp(15px,4.6vw,24px);letter-spacing:.5px}
+#diceRow{display:flex;gap:12px}
+.die{width:clamp(44px,13vw,64px);height:clamp(44px,13vw,64px);background:#fff;border-radius:14%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:12%;box-shadow:0 5px 0 #00000055}
+.die span{display:flex;align-items:center;justify-content:center}
+.die i{width:78%;height:78%;border-radius:50%;background:#20312a;display:block}
+.die.rolling{animation:shake .12s infinite}
+@keyframes shake{0%{transform:rotate(-7deg) translateY(0)}50%{transform:rotate(7deg) translateY(-4px)}100%{transform:rotate(-7deg)}}
+#centerMsg{font-size:clamp(12px,3.6vw,15px);line-height:1.35;min-height:2.4em;color:#eaf7f0;font-weight:600}
+#rollBtn{background:linear-gradient(180deg,#ffd968,var(--gold2));color:#3a2703;font-size:clamp(16px,4.8vw,20px);padding:13px 26px;border-radius:999px;box-shadow:0 6px 0 #8a5d07}
+#rollBtn:active{transform:translateY(3px);box-shadow:0 3px 0 #8a5d07}
+/* ---------- controles / placar ---------- */
+.mult{display:flex;align-items:center;gap:6px;margin:10px 0 0}
+.mult .lab2{font-size:13px;color:var(--muted);font-weight:700;margin-right:2px}
+.mult button{flex:1;background:#ffffff1c;color:var(--cream);border:1px solid #ffffff33}
+.mult button.on{background:var(--gold);color:#3a2703;border-color:var(--gold)}
+#endBtn,#jailBtns button{width:100%;font-size:16px;padding:13px}
+#score{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.pcard{background:#00000040;border:2px solid #ffffff22;border-radius:14px;padding:9px 10px}
+.pcard.turn{border-color:var(--gold);background:#f5c54222}
+.pcard.dead{opacity:.45}
+.pcard .pn{font-weight:800;font-size:14.5px;display:flex;gap:6px;align-items:center}
+.pcard .pm{font-size:17px;font-weight:900;color:var(--gold)}
+.pcard .pp{font-size:11.5px;color:var(--muted)}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;border:2px solid #fff8}
+.actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin:10px 0}
+.actions button{background:#ffffff1c;color:var(--cream);border:1px solid #ffffff2e;font-size:13px;padding:9px 4px}
+#history{font-size:13px;line-height:1.5;color:#dff2e8}
+#history div{padding:3px 0;border-bottom:1px dashed #ffffff1c}
+.propRow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff1c;font-size:13.5px}
+.propRow .grow{flex:1}
+.propRow button{padding:7px 9px;font-size:12.5px;min-height:38px}
+.swatch{width:14px;height:14px;border-radius:4px;flex:none;border:1px solid #fff7}
+/* ---------- modal / toast ---------- */
+#overlay{position:fixed;inset:0;background:#000000b8;display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+#overlay.show{display:flex}
+#modal{background:linear-gradient(180deg,#175c45,#0e3a2b);border:2px solid var(--gold2);border-radius:20px;max-width:440px;width:100%;max-height:88vh;overflow:auto;padding:18px;box-shadow:0 20px 50px #000}
+#modal h3{margin:0 0 8px;color:var(--gold);font-size:20px}
+#modal p{line-height:1.5;font-size:15px;margin:7px 0}
+#modal .row{margin-top:12px}
+#toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:calc(18px + var(--bottom-pad));background:#06231a;color:var(--cream);border:1px solid var(--gold);padding:11px 16px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:92vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.confetti{position:fixed;top:-14px;width:9px;height:14px;z-index:55;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(108vh) rotate(720deg)}}
+input[type=range]{width:100%;accent-color:var(--gold);min-height:36px}
+.rankRow{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #ffffff22;font-size:15px}
+@media (prefers-reduced-motion:reduce){.die.rolling{animation:none}.pawn{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo">🎲</div>
+    <div>
+      <h1>Jogo do Magnata</h1>
+      <p>Compre, construa e fique rico — no mesmo celular, contra robôs ou com amigo por código.</p>
+    </div>
+  </header>
+
+  <!-- ================= TELA INICIAL ================= -->
+  <section id="setup">
+    <div class="card">
+      <h2>⬇️ Baixar o jogo</h2>
+      <p>Toque no botão para baixar o jogo como <b>um único arquivo</b>. Depois é só abrir o arquivo no navegador do celular — funciona <b>sem internet</b>.</p>
+      <button class="btn-gold" id="downloadBtn" type="button">⬇️ Baixar o jogo (arquivo HTML)</button>
+      <p class="small">Dica: depois de abrir o arquivo baixado, use o menu do navegador (⋮) → “Adicionar à tela inicial” para virar um atalho igual a aplicativo. Mande o mesmo arquivo pro seu amigo para vocês jogarem por código.</p>
+    </div>
+
+    <div class="card" id="continueCard" style="display:none">
+      <h2>▶️ Partida salva</h2>
+      <p id="continueInfo"></p>
+      <button class="btn-green" id="continueBtn" type="button" style="width:100%;font-size:16px">Continuar partida salva</button>
+    </div>
+
+    <div class="card">
+      <h2>🎮 Nova partida</h2>
+      <div class="seg" id="modeSeg" role="tablist" aria-label="Modo de jogo">
+        <button type="button" data-mode="local" class="on">📱 Mesmo aparelho</button>
+        <button type="button" data-mode="bots">🤖 Contra robôs</button>
+        <button type="button" data-mode="codigo">💬 Amigo por código</button>
+      </div>
+      <p class="small" id="modeHelp"></p>
+      <label class="lab" for="countSel">Quantidade de jogadores</label>
+      <select id="countSel">
+        <option value="2" selected="">2 jogadores</option>
+        <option value="3">3 jogadores</option>
+        <option value="4">4 jogadores</option>
+      </select>
+      <div id="playerSetup"></div>
+      <button class="btn-gold" id="startBtn" type="button" style="margin-top:10px">▶️ Começar a jogar</button>
+      <div class="row" style="margin-top:8px">
+        <button class="btn-soft" id="rulesBtn1" type="button">📖 Como jogar</button>
+        <button class="btn-soft" id="soundTest1" type="button">🔊 Testar som</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>💬 Recebi um código do amigo</h2>
+      <p>Seu amigo te mandou um código de jogada? Cole aqui para carregar a partida e fazer a sua jogada.</p>
+      <textarea id="importBox" placeholder="Cole o código aqui (começa com MAG1.)" aria-label="Código da jogada"></textarea>
+      <button class="btn-green" id="importBtn" type="button" style="width:100%;margin-top:8px;font-size:16px">📥 Carregar código e jogar</button>
+      <p class="small" id="importError" style="color:#ffb3b5"></p>
+    </div>
+  </section>
+
+  <!-- ================= JOGO ================= -->
+  <section id="game" class="hidden">
+    <div id="turnBanner"></div>
+    <div id="boardWrap"><div id="board"></div></div>
+
+    <div class="mult" id="multRow">
+      <span class="lab2">Multiplicador:</span>
+      <button type="button" data-mult="1" class="on">x1</button>
+      <button type="button" data-mult="2">x2</button>
+      <button type="button" data-mult="5">x5 🔥</button>
+    </div>
+    <p class="small" style="margin:4px 2px 0">O multiplicador vale para o bônus do Início, aluguéis e cartas desta jogada. Ganha mais, mas também pode pagar mais!</p>
+
+    <div id="jailBtns" class="hidden" style="margin-top:10px;display:grid;gap:8px">
+      <button class="btn-gold" id="jailTryBtn" type="button">🎲 Tentar tirar dados iguais</button>
+      <div class="row">
+        <button class="btn-soft" id="jailPayBtn" type="button">💵 Pagar $50 e sair</button>
+        <button class="btn-soft" id="jailCardBtn" type="button">🎟️ Usar carta de saída</button>
+      </div>
+    </div>
+    <button id="endBtn" class="btn-green hidden" type="button" style="margin-top:10px">✅ Passar a vez</button>
+
+    <div id="debtBox" class="card hidden" style="border-color:var(--red)">
+      <h2 style="color:#ffb3b5">😱 Você ficou sem dinheiro!</h2>
+      <p id="debtInfo"></p>
+      <p>Venda casas ou propriedades abaixo (em “Minhas propriedades”) para voltar a ficar no positivo — ou declare falência.</p>
+      <button class="btn-red" id="bankruptBtn" type="button" style="width:100%">🏳️ Declarar falência</button>
+    </div>
+
+    <div id="score"></div>
+
+    <div class="actions">
+      <button type="button" id="propsBtn">🏠 Propriedades</button>
+      <button type="button" id="codeBtn">💬 Código p/ amigo</button>
+      <button type="button" id="importBtn2">📥 Recebi código</button>
+      <button type="button" id="rulesBtn2">📖 Regras</button>
+      <button type="button" id="soundBtn">🔊 Som</button>
+      <button type="button" id="finishBtn">🏁 Encerrar</button>
+    </div>
+
+    <div class="card hidden" id="propsCard">
+      <h2>🏠 Propriedades de <span id="propsWho"></span></h2>
+      <div id="propsList"></div>
+    </div>
+
+    <div class="card">
+      <h2>📜 Últimas jogadas</h2>
+      <div id="history"></div>
+    </div>
+
+    <div class="card">
+      <h2>⚙️ Opções</h2>
+      <div class="row">
+        <button class="btn-soft" id="downloadBtn2" type="button">⬇️ Baixar o jogo</button>
+        <button class="btn-soft" id="newGameBtn" type="button">🔄 Nova partida</button>
+      </div>
+      <label class="lab" for="volRange">Volume do som</label>
+      <input type="range" id="volRange" min="0" max="100" value="70">
+      <div class="row">
+        <button class="btn-soft" id="soundTest2" type="button">🔊 Testar som</button>
+        <button class="btn-soft" id="muteBtn" type="button">🔇 Mudo: desligado</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="overlay"><div id="modal" role="dialog" aria-modal="true"></div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* Captura o HTML original (tela inicial) para o botão de baixar gerar o arquivo do jogo. */
+var ORIGINAL_HTML = "<!doctype html>\n" + document.documentElement.outerHTML;
+
+/* ================= DADOS DO TABULEIRO ================= */
+var COLORS = {marrom:"#8d5a2b",azul:"#35a7e0",rosa:"#e5639e",laranja:"#f28c28",vermelho:"#e5484d",amarelo:"#f5c542",verde:"#2fbf71",roxo:"#8e44ad",estacao:"#44546a",companhia:"#7f8c8d"};
+/* t: tipo | g: grupo | p: preço | r: aluguel base | hc: custo da casa */
+var TILES = [
+ {t:"inicio", nm:"Início", ic:"🏁"},
+ {t:"prop", nm:"Vila Nova", g:"marrom", p:60, r:6, hc:50},
+ {t:"sorte", nm:"Sorte ou Revés", ic:"🃏"},
+ {t:"prop", nm:"Rua das Flores", g:"marrom", p:80, r:8, hc:50},
+ {t:"imposto", nm:"Imposto", ic:"🧾", v:100},
+ {t:"estacao", nm:"Estação Central", g:"estacao", p:200},
+ {t:"prop", nm:"Praia Azul", g:"azul", p:100, r:10, hc:50},
+ {t:"prop", nm:"Porto Belo", g:"azul", p:120, r:12, hc:50},
+ {t:"prisao", nm:"Prisão", ic:"⛓️"},
+ {t:"prop", nm:"Bairro Alto", g:"rosa", p:140, r:14, hc:100},
+ {t:"companhia", nm:"Comp. de Energia", g:"companhia", p:150},
+ {t:"prop", nm:"Monte Verde", g:"rosa", p:140, r:14, hc:100},
+ {t:"prop", nm:"Santa Rosa", g:"rosa", p:160, r:16, hc:100},
+ {t:"estacao", nm:"Estação Norte", g:"estacao", p:200},
+ {t:"prop", nm:"Mercado Novo", g:"laranja", p:180, r:18, hc:100},
+ {t:"prop", nm:"Avenida Sol", g:"laranja", p:200, r:20, hc:100},
+ {t:"descanso", nm:"Descanso", ic:"🌴"},
+ {t:"prop", nm:"Cidade Jardim", g:"vermelho", p:220, r:22, hc:150},
+ {t:"sorte", nm:"Sorte ou Revés", ic:"🃏"},
+ {t:"prop", nm:"Alto da Serra", g:"vermelho", p:220, r:22, hc:150},
+ {t:"prop", nm:"Rio Vermelho", g:"vermelho", p:240, r:24, hc:150},
+ {t:"estacao", nm:"Estação Sul", g:"estacao", p:200},
+ {t:"prop", nm:"Ouro Fino", g:"amarelo", p:260, r:26, hc:150},
+ {t:"prop", nm:"Campo Belo", g:"amarelo", p:280, r:28, hc:150},
+ {t:"vaprisao", nm:"Vá p/ Prisão", ic:"🚓"},
+ {t:"prop", nm:"Vista Alegre", g:"verde", p:300, r:30, hc:200},
+ {t:"sorte", nm:"Sorte ou Revés", ic:"🃏"},
+ {t:"prop", nm:"Palácio Verde", g:"verde", p:320, r:32, hc:200},
+ {t:"companhia", nm:"Comp. de Água", g:"companhia", p:150},
+ {t:"prop", nm:"Mansão Roxa", g:"roxo", p:350, r:35, hc:200},
+ {t:"imposto", nm:"Imposto de Luxo", ic:"💎", v:150},
+ {t:"prop", nm:"Palácio Roxo", g:"roxo", p:400, r:40, hc:200}
+];
+var RENT_MULT = [1,5,15,30,45,70]; /* sem casa, 1-4 casas, hotel */
+var PAWNS = ["🚗","🐶","🎩","🚀","⚽","🐱","🏍️","👑"];
+var PCOLORS = ["#e5484d","#35a7e0","#2fbf71","#f5c542"];
+var START_MONEY = 1500, START_BONUS = 200, JAIL_FEE = 50, JAIL_POS = 8;
+
+var CARDS = [
+ {tx:"Você ganhou na loteria do bairro! Receba $200.", k:"money", v:200},
+ {tx:"Seu vídeo bombou na internet! Receba $150.", k:"money", v:150},
+ {tx:"Vendeu umas coisas usadas. Receba $80.", k:"money", v:80},
+ {tx:"O banco pagou seus rendimentos. Receba $100.", k:"money", v:100},
+ {tx:"Aniversário! Cada jogador te dá $30.", k:"collect", v:30},
+ {tx:"Achou dinheiro na rua. Receba $50.", k:"money", v:50},
+ {tx:"Carta de saída da prisão grátis! Guarde para usar quando precisar.", k:"freecard"},
+ {tx:"Avance até o Início e receba o bônus.", k:"goto", v:0},
+ {tx:"Avance 3 casas.", k:"move", v:3},
+ {tx:"Volte 3 casas.", k:"move", v:-3},
+ {tx:"Vá direto para a prisão. Sem passar pelo Início.", k:"jail"},
+ {tx:"Pague a conta de luz: $70.", k:"money", v:-70},
+ {tx:"Seu carro quebrou. Pague $120 de conserto.", k:"money", v:-120},
+ {tx:"Multa de trânsito. Pague $50.", k:"money", v:-50},
+ {tx:"Reforma nas suas casas: pague $40 por casa e $100 por hotel.", k:"repairs"},
+ {tx:"Você fez uma festa para os amigos. Pague $30 para cada jogador.", k:"payeach", v:30},
+ {tx:"Imposto surpresa! Pague $100.", k:"money", v:-100},
+ {tx:"Vá até a Estação Central. Se passar pelo Início, receba o bônus.", k:"goto", v:5},
+ {tx:"Seu negócio rendeu! Receba $250.", k:"money", v:250},
+ {tx:"Perdeu a carteira. Pague $60.", k:"money", v:-60}
+];
+
+/* ================= ESTADO ================= */
+var S = null; /* estado da partida */
+var setupMode = "local";
+var busy = false;
+var muted = false, volume = 0.7;
+
+function $(id){ return document.getElementById(id); }
+function fmt(n){ return "$" + Math.round(n).toLocaleString("pt-BR"); }
+function cur(){ return S.players[S.turn]; }
+function alivePlayers(){ return S.players.filter(function(p){ return p.alive; }); }
+function toast(msg){ var t=$("toast"); t.textContent=msg; t.classList.add("show"); setTimeout(function(){t.classList.remove("show");},2600); }
+function vibrate(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
+
+/* ================= SOM ================= */
+var audioCtx = null;
+function tone(freq, dur, delay, type){
+  if(muted || volume<=0) return;
+  try{
+    if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==="suspended") audioCtx.resume();
+    var o=audioCtx.createOscillator(), g=audioCtx.createGain(), t=audioCtx.currentTime+(delay||0);
+    o.type=type||"sine"; o.frequency.value=freq;
+    g.gain.setValueAtTime(volume*0.22,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+dur+0.02);
+  }catch(e){}
+}
+function snd(name){
+  if(name==="dice"){ tone(300,.07,0,"square"); tone(420,.07,.09,"square"); tone(540,.1,.18,"square"); }
+  else if(name==="coin"){ tone(880,.09,0); tone(1320,.16,.08); }
+  else if(name==="buy"){ tone(660,.1,0); tone(880,.1,.09); tone(1100,.18,.18); }
+  else if(name==="bad"){ tone(220,.2,0,"sawtooth"); tone(165,.28,.14,"sawtooth"); }
+  else if(name==="jail"){ tone(392,.16,0,"triangle"); tone(311,.16,.16,"triangle"); tone(233,.3,.32,"triangle"); }
+  else if(name==="win"){ [523,659,784,1047,784,1047].forEach(function(f,i){ tone(f,.22,i*.15,"triangle"); }); }
+  else if(name==="step"){ tone(500,.04,0,"square"); }
+}
+
+/* ================= TABULEIRO (desenho) ================= */
+function tilePos(i){
+  if(i<=8) return {row:9, col:i+1};
+  if(i<=16) return {row:9-(i-8), col:9};
+  if(i<=24) return {row:1, col:9-(i-16)};
+  return {row:1+(i-24), col:1};
+}
+var tileEls = [];
+function buildBoard(){
+  var board=$("board"); board.innerHTML=""; tileEls=[];
+  TILES.forEach(function(tile,i){
+    var d=document.createElement("div");
+    d.className="tile"+((tile.t==="prop"||tile.t==="estacao"||tile.t==="companhia")?"":" special")+(tile.t==="prisao"?" jailTile":"");
+    var pos=tilePos(i); d.style.gridRow=pos.row; d.style.gridColumn=pos.col;
+    var html="";
+    if(tile.g) html+='<div class="bar" style="background:'+COLORS[tile.g]+'"></div>';
+    if(tile.ic) html+='<div class="ic">'+tile.ic+'</div>';
+    html+='<div class="nm">'+tile.nm+'</div>';
+    if(tile.p) html+='<div class="pr">'+fmt(tile.p)+'</div>';
+    if(tile.t==="imposto") html+='<div class="pr">pague '+fmt(tile.v)+'</div>';
+    html+='<div class="houses"></div><div class="pawns"></div>';
+    d.innerHTML=html;
+    board.appendChild(d); tileEls.push(d);
+  });
+  var c=document.createElement("div"); c.id="center";
+  c.innerHTML='<div class="ctitle">💰 MAGNATA 💰</div>'+
+    '<div id="diceRow"><div class="die" id="die1"></div><div class="die" id="die2"></div></div>'+
+    '<div id="centerMsg">Boa sorte!</div>'+
+    '<button id="rollBtn" type="button">🎲 Rolar dados</button>';
+  board.appendChild(c);
+  drawDie($("die1"),6); drawDie($("die2"),6);
+  $("rollBtn").addEventListener("click", onRoll);
+}
+var PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function drawDie(el,n){
+  el.innerHTML="";
+  for(var i=0;i<9;i++){ var s=document.createElement("span"); if(PIPS[n].indexOf(i)>=0) s.innerHTML="<i></i>"; el.appendChild(s); }
+}
+function setMsg(m){ var el=$("centerMsg"); if(el) el.textContent=m; }
+
+function render(){
+  if(!S) return;
+  /* casas: dono, casas, peões */
+  TILES.forEach(function(tile,i){
+    var el=tileEls[i]; if(!el) return;
+    var old=el.querySelector(".ownerDot"); if(old) old.remove();
+    if(S.owners[i]>=0){
+      var dot=document.createElement("div"); dot.className="ownerDot";
+      dot.style.background=S.players[S.owners[i]].color; el.appendChild(dot);
+    }
+    var h=S.houses[i], hel=el.querySelector(".houses");
+    hel.textContent = h===0?"":(h===5?"🏨":"🏠".repeat(h));
+    var pawns=el.querySelector(".pawns"); pawns.innerHTML="";
+    S.players.forEach(function(p,pi){
+      if(p.alive && p.pos===i){
+        var s=document.createElement("span"); s.className="pawn"; s.id="pawn"+pi; s.textContent=p.pawn;
+        s.title=p.name; pawns.appendChild(s);
+      }
+    });
+  });
+  /* placar */
+  var sc=$("score"); sc.innerHTML="";
+  S.players.forEach(function(p,i){
+    var d=document.createElement("div");
+    d.className="pcard"+(i===S.turn&&!S.winner?" turn":"")+(p.alive?"":" dead");
+    var props=S.owners.filter(function(o){return o===i;}).length;
+    d.innerHTML='<div class="pn"><span class="dot" style="background:'+p.color+'"></span>'+p.pawn+" "+escapeHtml(p.name)+
+      (p.isBot?" 🤖":"")+(p.jail?" ⛓️":"")+(p.freeCards>0?" 🎟️×"+p.freeCards:"")+(p.alive?"":" 🏳️")+'</div>'+
+      '<div class="pm">'+fmt(p.money)+'</div>'+
+      '<div class="pp">Patrimônio: '+fmt(netWorth(i))+" • "+props+" propried."+"</div>";
+    sc.appendChild(d);
+  });
+  /* banner da vez */
+  var p=cur();
+  $("turnBanner").innerHTML = S.winner!==null && S.winner!==undefined
+    ? "🏆 "+escapeHtml(S.players[S.winner].name)+" venceu!"
+    : "Vez de: "+p.pawn+" <b>"+escapeHtml(p.name)+"</b>"+(p.isBot?" 🤖 (robô pensando…)":"")+(p.jail?" ⛓️ na prisão":"");
+  /* histórico */
+  $("history").innerHTML = S.history.slice(-8).reverse().map(function(h){ return "<div>"+escapeHtml(h)+"</div>"; }).join("") || "<div>Nenhuma jogada ainda.</div>";
+  updateControls();
+  renderProps();
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function netWorth(i){
+  var p=S.players[i], total=p.money;
+  TILES.forEach(function(t,idx){ if(S.owners[idx]===i){ total+=t.p; total+=S.houses[idx]*(t.hc||0); } });
+  return total;
+}
+function log(msg){ S.history.push(msg); if(S.history.length>60) S.history=S.history.slice(-60); }
+
+function updateControls(){
+  if(!S) return;
+  var p=cur(), humanTurn=!p.isBot && p.alive && (S.winner===null||S.winner===undefined);
+  var rollBtn=$("rollBtn");
+  if(rollBtn) rollBtn.style.display = (humanTurn && S.phase==="roll" && !p.jail) ? "" : "none";
+  $("multRow").style.display = (humanTurn && S.phase==="roll" && !p.jail) ? "" : "none";
+  var showJail = humanTurn && S.phase==="roll" && p.jail;
+  $("jailBtns").classList.toggle("hidden", !showJail);
+  $("jailBtns").style.display = showJail ? "grid" : "none";
+  if(showJail){
+    $("jailCardBtn").disabled = p.freeCards<=0;
+    $("jailPayBtn").disabled = p.money<JAIL_FEE && p.freeCards<=0 && false;
+  }
+  $("endBtn").classList.toggle("hidden", !(humanTurn && S.phase==="end"));
+  $("debtBox").classList.toggle("hidden", !(humanTurn && S.phase==="debt"));
+  if(S.phase==="debt") $("debtInfo").textContent = p.name+", seu saldo está em "+fmt(p.money)+".";
+  document.querySelectorAll("#multRow button").forEach(function(b){
+    b.classList.toggle("on", Number(b.dataset.mult)===S.multiplier);
+  });
+}
+
+/* ================= REGRAS ================= */
+function groupTiles(g){ var r=[]; TILES.forEach(function(t,i){ if(t.g===g) r.push(i); }); return r; }
+function hasFullGroup(playerIdx,g){
+  return groupTiles(g).every(function(i){ return S.owners[i]===playerIdx; });
+}
+function rentFor(idx, diceSum){
+  var t=TILES[idx], owner=S.owners[idx];
+  if(t.t==="estacao"){
+    var n=groupTiles("estacao").filter(function(i){return S.owners[i]===owner;}).length;
+    return 25*Math.pow(2,n-1);
+  }
+  if(t.t==="companhia"){
+    var m=groupTiles("companhia").filter(function(i){return S.owners[i]===owner;}).length;
+    return diceSum*(m===2?10:4);
+  }
+  var base=t.r;
+  if(S.houses[idx]===0 && hasFullGroup(owner,t.g)) base*=2;
+  return base*RENT_MULT[S.houses[idx]];
+}
+function pay(fromIdx,toIdx,amount,reason){
+  amount=Math.round(amount);
+  if(amount<=0) return;
+  S.players[fromIdx].money-=amount;
+  if(toIdx>=0) S.players[toIdx].money+=amount;
+  log(S.players[fromIdx].name+" pagou "+fmt(amount)+(toIdx>=0?" para "+S.players[toIdx].name:" ao banco")+" ("+reason+").");
+}
+function gain(idx,amount,reason){
+  amount=Math.round(amount);
+  S.players[idx].money+=amount;
+  log(S.players[idx].name+" recebeu "+fmt(amount)+" ("+reason+").");
+  snd("coin");
+}
+
+function newGame(mode, playerDefs){
+  S={
+    mode:mode, turn:0, phase:"roll", multiplier:1, doubles:0, round:1,
+    owners:TILES.map(function(){return -1;}),
+    houses:TILES.map(function(){return 0;}),
+    history:[], winner:null, dice:[6,6], pendingExtra:false,
+    players:playerDefs.map(function(d,i){
+      return {name:d.name, pawn:d.pawn, color:PCOLORS[i], isBot:!!d.isBot,
+        money:START_MONEY, pos:0, jail:false, jailTurns:0, freeCards:0, alive:true};
+    })
+  };
+  log("Partida começou! Cada jogador recebeu "+fmt(START_MONEY)+".");
+  showGame();
+  setMsg("Vez de "+cur().name+". Toque em Rolar dados!");
+  saveGame(); render();
+  maybeBot();
+}
+function showGame(){
+  $("setup").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  window.scrollTo(0,0);
+}
+function showSetup(){
+  $("game").classList.add("hidden");
+  $("setup").classList.remove("hidden");
+  refreshContinue();
+  window.scrollTo(0,0);
+}
+
+function onRoll(){
+  if(busy||!S||S.phase!=="roll"||cur().isBot||cur().jail) return;
+  doRoll(false);
+}
+function rollDiceAnim(done){
+  busy=true; snd("dice"); vibrate(40);
+  var d1=$("die1"), d2=$("die2");
+  d1.classList.add("rolling"); d2.classList.add("rolling");
+  var ticks=0;
+  var iv=setInterval(function(){
+    drawDie(d1,1+Math.floor(Math.random()*6));
+    drawDie(d2,1+Math.floor(Math.random()*6));
+    if(++ticks>=7){
+      clearInterval(iv);
+      d1.classList.remove("rolling"); d2.classList.remove("rolling");
+      var a=1+Math.floor(Math.random()*6), b=1+Math.floor(Math.random()*6);
+      drawDie(d1,a); drawDie(d2,b);
+      S.dice=[a,b];
+      busy=false;
+      done(a,b);
+    }
+  },90);
+}
+function doRoll(fromJailTry){
+  var p=cur();
+  rollDiceAnim(function(a,b){
+    var sum=a+b, doubles=(a===b);
+    log(p.name+" rolou "+a+" + "+b+" = "+sum+(doubles?" (dados iguais!)":"")+".");
+    setMsg(p.name+" tirou "+a+" e "+b+(doubles?" — dados iguais!":"")+".");
+    render();
+    if(fromJailTry){
+      if(doubles){
+        p.jail=false; p.jailTurns=0;
+        log(p.name+" tirou dados iguais e saiu da prisão!");
+        setMsg("Dados iguais! "+p.name+" saiu da prisão.");
+        snd("coin"); movePawn(sum,false);
+      }else{
+        p.jailTurns++;
+        if(p.jailTurns>=3){
+          pay(S.turn,-1,JAIL_FEE,"sair da prisão");
+          p.jail=false; p.jailTurns=0;
+          setMsg(p.name+" pagou "+fmt(JAIL_FEE)+" e saiu da prisão.");
+          movePawn(sum,false);
+        }else{
+          setMsg(p.name+" continua na prisão ("+p.jailTurns+" de 3 tentativas).");
+          snd("bad"); finishMove(false);
+        }
+      }
+      return;
+    }
+    if(doubles){
+      S.doubles++;
+      if(S.doubles>=3){
+        setMsg("Três pares seguidos! "+p.name+" vai para a prisão.");
+        snd("jail"); vibrate(200);
+        sendToJail(); finishMove(false); return;
+      }
+    }
+    movePawn(sum,doubles);
+  });
+}
+function movePawn(steps,doubles){
+  var p=cur(), remaining=steps;
+  busy=true; updateControls();
+  function step(){
+    if(remaining===0){
+      busy=false;
+      if(p.pos===0){
+        gain(S.turn,START_BONUS*S.multiplier,"caiu no Início");
+        setMsg(p.name+" caiu no Início e ganhou "+fmt(START_BONUS*S.multiplier)+"!");
+      }
+      render();
+      resolveTile(doubles);
+      return;
+    }
+    remaining--;
+    p.pos=(p.pos+1)%TILES.length;
+    if(p.pos===0 && remaining>0){
+      gain(S.turn,START_BONUS*S.multiplier,"passou pelo Início");
+      setMsg(p.name+" passou pelo Início: +"+fmt(START_BONUS*S.multiplier));
+    }
+    snd("step"); render();
+    var pawnEl=$("pawn"+S.turn); if(pawnEl) pawnEl.classList.add("hop");
+    setTimeout(step,230);
+  }
+  setTimeout(step,260);
+}
+function sendToJail(){
+  var p=cur(); p.pos=JAIL_POS; p.jail=true; p.jailTurns=0; S.doubles=0;
+  log(p.name+" foi para a prisão.");
+  render();
+}
+function resolveTile(doubles){
+  var p=cur(), idx=p.pos, t=TILES[idx], mult=S.multiplier;
+  var after=function(){ finishMove(doubles); };
+  if(t.t==="inicio"||t.t==="descanso"||t.t==="prisao"){
+    if(t.t==="descanso") setMsg(p.name+" descansou. Nada acontece.");
+    if(t.t==="prisao") setMsg(p.name+" só está visitando a prisão.");
+    after();
+  }
+  else if(t.t==="vaprisao"){
+    setMsg("🚓 "+p.name+" foi pego! Direto para a prisão.");
+    snd("jail"); vibrate(200); sendToJail(); after();
+  }
+  else if(t.t==="imposto"){
+    var v=t.v*mult;
+    pay(S.turn,-1,v,t.nm); snd("bad");
+    setMsg(p.name+" pagou "+fmt(v)+" de "+t.nm+".");
+    render(); after();
+  }
+  else if(t.t==="sorte"){
+    drawCard(after);
+  }
+  else{ /* propriedade / estação / companhia */
+    var owner=S.owners[idx];
+    if(owner===-1){
+      offerBuy(idx,after);
+    }else if(owner===S.turn){
+      setMsg(p.name+" caiu na própria propriedade: "+t.nm+".");
+      after();
+    }else if(!S.players[owner].alive){
+      S.owners[idx]=-1; S.houses[idx]=0; offerBuy(idx,after);
+    }else{
+      var rent=rentFor(idx,S.dice[0]+S.dice[1])*mult;
+      pay(S.turn,owner,rent,"aluguel de "+t.nm);
+      snd("bad"); vibrate(80);
+      setMsg(p.name+" pagou "+fmt(rent)+" de aluguel para "+S.players[owner].name+" ("+t.nm+").");
+      render(); after();
+    }
+  }
+}
+function offerBuy(idx,after){
+  var t=TILES[idx], p=cur();
+  if(p.isBot){
+    if(p.money>t.p+80){
+      p.money-=t.p; S.owners[idx]=S.turn; snd("buy");
+      log(p.name+" comprou "+t.nm+" por "+fmt(t.p)+".");
+      setMsg(p.name+" comprou "+t.nm+" por "+fmt(t.p)+".");
+    }else{
+      log(p.name+" não comprou "+t.nm+".");
+      setMsg(p.name+" passou a compra de "+t.nm+".");
+    }
+    render(); setTimeout(after,650); return;
+  }
+  var rentInfo = t.t==="prop" ? "Aluguel base: "+fmt(t.r)+(hasFullGroup(S.turn,t.g)?"":" (dobra com o grupo completo)") :
+                 t.t==="estacao" ? "Aluguel: $25 / $50 / $100 conforme as estações" : "Aluguel: 4× ou 10× o valor dos dados";
+  showModal(
+    "<h3>🏠 "+t.nm+"</h3>"+
+    "<p>Preço: <b>"+fmt(t.p)+"</b><br>"+rentInfo+"<br>Seu dinheiro: <b>"+fmt(p.money)+"</b></p>"+
+    "<p>Quer comprar?</p>"+
+    '<div class="row"><button class="btn-gold" id="buyYes" type="button">✅ Comprar por '+fmt(t.p)+'</button>'+
+    '<button class="btn-soft" id="buyNo" type="button">Passar</button></div>'
+  );
+  $("buyYes").disabled = p.money<t.p;
+  $("buyYes").onclick=function(){
+    p.money-=t.p; S.owners[idx]=S.turn; snd("buy"); vibrate(60);
+    log(p.name+" comprou "+t.nm+" por "+fmt(t.p)+".");
+    setMsg("🎉 "+p.name+" comprou "+t.nm+"!");
+    hideModal(); render(); after();
+  };
+  $("buyNo").onclick=function(){
+    log(p.name+" não comprou "+t.nm+".");
+    setMsg(p.name+" passou a compra de "+t.nm+".");
+    hideModal(); render(); after();
+  };
+}
+function drawCard(after){
+  var card=CARDS[Math.floor(Math.random()*CARDS.length)];
+  var p=cur(), mult=S.multiplier;
+  snd("coin");
+  var apply=function(){
+    if(card.k==="money"){
+      if(card.v>0) gain(S.turn,card.v*mult,"carta");
+      else { pay(S.turn,-1,-card.v*mult,"carta"); snd("bad"); }
+      render(); after();
+    }
+    else if(card.k==="collect"){
+      S.players.forEach(function(o,i){ if(i!==S.turn&&o.alive) pay(i,S.turn,card.v*mult,"carta de aniversário"); });
+      render(); after();
+    }
+    else if(card.k==="payeach"){
+      S.players.forEach(function(o,i){ if(i!==S.turn&&o.alive) pay(S.turn,i,card.v*mult,"carta"); });
+      render(); after();
+    }
+    else if(card.k==="freecard"){
+      p.freeCards++; log(p.name+" ganhou uma carta de saída da prisão.");
+      render(); after();
+    }
+    else if(card.k==="jail"){
+      snd("jail"); sendToJail(); after();
+    }
+    else if(card.k==="repairs"){
+      var total=0;
+      TILES.forEach(function(t,i){ if(S.owners[i]===S.turn){ total+= S.houses[i]===5?100:S.houses[i]*40; } });
+      if(total>0){ pay(S.turn,-1,total*mult,"reforma"); snd("bad"); }
+      else log(p.name+" não tinha casas para reformar.");
+      render(); after();
+    }
+    else if(card.k==="move"){
+      var steps=card.v;
+      if(steps>0){ movePawnExtra(steps,after); }
+      else{
+        p.pos=(p.pos+steps+TILES.length)%TILES.length;
+        log(p.name+" voltou para "+TILES[p.pos].nm+".");
+        render(); resolveTile(false);
+      }
+    }
+    else if(card.k==="goto"){
+      var target=card.v, dist=(target-p.pos+TILES.length)%TILES.length;
+      if(dist===0) dist=TILES.length;
+      movePawnExtra(dist,after);
+    }
+  };
+  if(p.isBot){
+    setMsg("🃏 "+p.name+": "+card.tx);
+    log(p.name+" tirou a carta: "+card.tx);
+    render(); setTimeout(apply,1100);
+  }else{
+    showModal("<h3>🃏 Sorte ou Revés</h3><p style='font-size:17px'>"+card.tx+"</p>"+
+      (mult>1?"<p class='small'>Multiplicador x"+mult+" aplicado aos valores em dinheiro.</p>":"")+
+      '<div class="row"><button class="btn-gold" id="cardOk" type="button">OK</button></div>');
+    log(p.name+" tirou a carta: "+card.tx);
+    $("cardOk").onclick=function(){ hideModal(); apply(); };
+  }
+}
+function movePawnExtra(steps,after){
+  /* anda sem bônus duplicado de "caiu no início" tratado no fim */
+  var p=cur(), remaining=steps; busy=true;
+  (function step(){
+    if(remaining===0){
+      busy=false;
+      if(p.pos===0) gain(S.turn,START_BONUS*S.multiplier,"caiu no Início");
+      render(); resolveTile(false); return;
+    }
+    remaining--; p.pos=(p.pos+1)%TILES.length;
+    if(p.pos===0 && remaining>0) gain(S.turn,START_BONUS*S.multiplier,"passou pelo Início");
+    snd("step"); render();
+    setTimeout(step,230);
+  })();
+}
+function finishMove(doubles){
+  var p=cur();
+  render();
+  if(checkBankruptcyNeeded()){ saveGame(); return; }
+  if(S.winner!==null && S.winner!==undefined){ saveGame(); return; }
+  if(doubles && p.alive && !p.jail){
+    S.phase="roll";
+    setMsg("Dados iguais! "+p.name+" joga de novo.");
+    log(p.name+" joga de novo (dados iguais).");
+  }else{
+    S.phase="end";
+    if(!p.isBot) setMsg("Fim da jogada de "+p.name+". Toque em Passar a vez.");
+  }
+  saveGame(); render();
+  if(p.isBot && S.phase==="end") setTimeout(function(){ if(S&&cur().isBot&&S.phase==="end") endTurn(); },900);
+  else if(p.isBot && S.phase==="roll") setTimeout(botAct,900);
+}
+function checkBankruptcyNeeded(){
+  var p=cur();
+  if(p.money>=0 || !p.alive) return false;
+  if(p.isBot){
+    botSellToSurvive();
+    if(p.money<0){ declareBankrupt(S.turn); return true; }
+    return false;
+  }
+  S.phase="debt";
+  $("propsCard").classList.remove("hidden");
+  setMsg(p.name+" está devendo "+fmt(-p.money)+"! Venda algo ou declare falência.");
+  snd("bad"); vibrate(200);
+  render();
+  return true;
+}
+function botSellToSurvive(){
+  var p=cur(), guard=0;
+  while(p.money<0 && guard++<40){
+    var sold=false;
+    for(var i=0;i<TILES.length;i++){
+      if(S.owners[i]===S.turn && S.houses[i]>0){
+        S.houses[i]--; p.money+=Math.floor(TILES[i].hc/2);
+        log(p.name+" vendeu uma construção em "+TILES[i].nm+"."); sold=true; break;
+      }
+    }
+    if(sold) continue;
+    var cheapest=-1;
+    for(var j=0;j<TILES.length;j++){
+      if(S.owners[j]===S.turn && (cheapest<0||TILES[j].p<TILES[cheapest].p)) cheapest=j;
+    }
+    if(cheapest<0) break;
+    p.money+=Math.floor(TILES[cheapest].p/2);
+    log(p.name+" vendeu "+TILES[cheapest].nm+" ao banco.");
+    S.owners[cheapest]=-1; S.houses[cheapest]=0;
+  }
+}
+function declareBankrupt(idx){
+  var p=S.players[idx];
+  p.alive=false; p.jail=false;
+  TILES.forEach(function(t,i){ if(S.owners[i]===idx){ S.owners[i]=-1; S.houses[i]=0; } });
+  log("🏳️ "+p.name+" faliu e saiu do jogo!");
+  setMsg("🏳️ "+p.name+" faliu!");
+  snd("bad"); vibrate(300);
+  var alive=alivePlayers();
+  render(); saveGame();
+  if(alive.length===1){
+    victory(S.players.indexOf(alive[0]));
+  }else{
+    S.phase="end";
+    if(p.isBot) setTimeout(endTurn,900);
+    else render();
+  }
+}
+function endTurn(){
+  if(!S || (S.winner!==null&&S.winner!==undefined)) return;
+  S.doubles=0; S.multiplier=1;
+  var next=S.turn, guard=0;
+  do{ next=(next+1)%S.players.length; guard++; }while(!S.players[next].alive && guard<10);
+  S.turn=next; S.phase="roll";
+  if(next===0) S.round++;
+  var p=cur();
+  setMsg("Vez de "+p.name+(p.jail?" (na prisão ⛓️)":". Toque em Rolar dados!"));
+  log("— Vez de "+p.name+" —");
+  saveGame(); render();
+  if(S.mode==="codigo" && !p.isBot){
+    showCodeModal("✅ Jogada terminada!",
+      "Agora envie o código abaixo para o próximo jogador (<b>"+escapeHtml(p.name)+"</b>) pelo WhatsApp. Ele cola o código no jogo dele, joga e te devolve um novo código.");
+  }
+  maybeBot();
+}
+function maybeBot(){
+  if(S && cur().isBot && cur().alive && (S.winner===null||S.winner===undefined)){
+    setTimeout(botAct,1000);
+  }
+}
+function botAct(){
+  if(!S||busy) return;
+  var p=cur();
+  if(!p.isBot||!p.alive||(S.winner!==null&&S.winner!==undefined)) return;
+  if(S.phase==="end"){ endTurn(); return; }
+  if(S.phase!=="roll") return;
+  botBuild();
+  if(p.jail){
+    if(p.freeCards>0){ p.freeCards--; p.jail=false; p.jailTurns=0; log(p.name+" usou a carta de saída da prisão."); render(); setTimeout(botAct,700); }
+    else if(p.money>400){ pay(S.turn,-1,JAIL_FEE,"sair da prisão"); p.jail=false; p.jailTurns=0; log(p.name+" pagou para sair da prisão."); render(); setTimeout(botAct,700); }
+    else doRoll(true);
+    return;
+  }
+  S.multiplier = p.money>900 && Math.random()<0.3 ? 2 : 1;
+  doRoll(false);
+}
+function botBuild(){
+  var p=cur(), guard=0;
+  while(p.money>350 && guard++<6){
+    var built=false;
+    for(var i=0;i<TILES.length;i++){
+      var t=TILES[i];
+      if(t.t==="prop"&&S.owners[i]===S.turn&&hasFullGroup(S.turn,t.g)&&S.houses[i]<5&&p.money>t.hc+250){
+        S.houses[i]++; p.money-=t.hc; built=true;
+        log(p.name+" construiu em "+t.nm+" ("+(S.houses[i]===5?"hotel 🏨":S.houses[i]+" casa(s) 🏠")+").");
+        break;
+      }
+    }
+    if(!built) break;
+  }
+  render();
+}
+
+/* ================= PROPRIEDADES (construir / vender) ================= */
+function renderProps(){
+  if(!S) return;
+  var p=cur();
+  $("propsWho").textContent=p.name;
+  var list=$("propsList"); list.innerHTML="";
+  var mine=[];
+  TILES.forEach(function(t,i){ if(S.owners[i]===S.turn) mine.push(i); });
+  if(mine.length===0){ list.innerHTML="<p class='small'>"+escapeHtml(p.name)+" ainda não tem propriedades. Caia numa casa livre e compre!</p>"; return; }
+  mine.forEach(function(i){
+    var t=TILES[i], row=document.createElement("div"); row.className="propRow";
+    var canBuild = t.t==="prop" && hasFullGroup(S.turn,t.g) && S.houses[i]<5 && !p.isBot;
+    var buildLabel = S.houses[i]===4 ? "🏨 Hotel "+fmt(t.hc) : "🏠 Construir "+fmt(t.hc||0);
+    row.innerHTML='<span class="swatch" style="background:'+COLORS[t.g]+'"></span>'+
+      '<span class="grow"><b>'+t.nm+"</b><br><span class='small'>"+
+      (t.t==="prop" ? (S.houses[i]===5?"Hotel 🏨":S.houses[i]+" casa(s)")+" • aluguel "+fmt(rentFor(i,7)) :
+       t.t==="estacao" ? "aluguel "+fmt(rentFor(i,7)) : "aluguel 4×/10× dados")+
+      (t.t==="prop"&&!hasFullGroup(S.turn,t.g)?" • falta grupo p/ construir":"")+"</span></span>";
+    if(canBuild){
+      var bb=document.createElement("button"); bb.className="btn-green"; bb.textContent=buildLabel;
+      bb.disabled=p.money<t.hc;
+      bb.onclick=function(){
+        if(p.money<t.hc) return;
+        p.money-=t.hc; S.houses[i]++; snd("buy"); vibrate(50);
+        log(p.name+" construiu em "+t.nm+" ("+(S.houses[i]===5?"hotel 🏨":S.houses[i]+" casa(s)")+").");
+        setMsg("🏠 "+t.nm+" agora tem "+(S.houses[i]===5?"um hotel!":S.houses[i]+" casa(s)."));
+        saveGame(); render();
+      };
+      row.appendChild(bb);
+    }
+    if(!p.isBot && S.houses[i]>0){
+      var sb=document.createElement("button"); sb.className="btn-soft"; sb.textContent="Vender constr. "+fmt(Math.floor(t.hc/2));
+      sb.onclick=function(){
+        S.houses[i]--; p.money+=Math.floor(t.hc/2); snd("coin");
+        log(p.name+" vendeu uma construção em "+t.nm+".");
+        afterSell();
+      };
+      row.appendChild(sb);
+    }
+    if(!p.isBot){
+      var sellVal=Math.floor(t.p/2)+S.houses[i]*Math.floor((t.hc||0)/2);
+      var vb=document.createElement("button"); vb.className="btn-soft"; vb.textContent="Vender "+fmt(sellVal);
+      vb.onclick=function(){
+        p.money+=sellVal; S.owners[i]=-1; S.houses[i]=0; snd("coin");
+        log(p.name+" vendeu "+t.nm+" ao banco por "+fmt(sellVal)+".");
+        afterSell();
+      };
+      row.appendChild(vb);
+    }
+    list.appendChild(row);
+  });
+}
+function afterSell(){
+  saveGame(); render();
+  if(S.phase==="debt" && cur().money>=0){
+    S.phase="end";
+    setMsg("Ufa! "+cur().name+" pagou a dívida e continua no jogo.");
+    toast("✅ Dívida paga! Você continua no jogo.");
+    saveGame(); render();
+  }
+}
+
+/* ================= VITÓRIA ================= */
+function victory(idx){
+  S.winner=idx; S.phase="over";
+  snd("win"); vibrate([120,60,120,60,250]);
+  log("🏆 "+S.players[idx].name+" venceu a partida!");
+  saveGame(); render(); confetti();
+  var ranking=S.players.map(function(p,i){return {p:p,i:i,w:netWorth(i)};})
+    .sort(function(a,b){ return (b.p.alive-a.p.alive)||(b.w-a.w); });
+  var rows=ranking.map(function(r,pos){
+    return '<div class="rankRow"><span>'+["🥇","🥈","🥉","4️⃣"][pos]+" "+r.p.pawn+" "+escapeHtml(r.p.name)+(r.p.alive?"":" 🏳️")+'</span><b>'+fmt(r.w)+"</b></div>";
+  }).join("");
+  showModal("<h3>🏆 "+escapeHtml(S.players[idx].name)+" é o Magnata!</h3>"+
+    "<p>Parabéns! Ranking final por patrimônio:</p>"+rows+
+    '<div class="row"><button class="btn-gold" id="rematchBtn" type="button">🔁 Revanche</button>'+
+    '<button class="btn-soft" id="victoryNewBtn" type="button">Nova partida</button></div>'+
+    '<div class="row"><button class="btn-soft" id="victoryDownloadBtn" type="button">⬇️ Baixar o jogo</button></div>');
+  $("rematchBtn").onclick=function(){
+    var defs=S.players.map(function(p){return {name:p.name,pawn:p.pawn,isBot:p.isBot};});
+    var mode=S.mode; hideModal(); newGame(mode,defs);
+  };
+  $("victoryNewBtn").onclick=function(){ hideModal(); S=null; clearSave(); showSetup(); };
+  $("victoryDownloadBtn").onclick=downloadGame;
+}
+function confetti(){
+  var colors=["#f5c542","#e5484d","#35a7e0","#2fbf71","#e5639e"];
+  for(var i=0;i<70;i++){
+    var d=document.createElement("div"); d.className="confetti";
+    d.style.left=Math.random()*100+"vw";
+    d.style.background=colors[i%colors.length];
+    d.style.animationDuration=(2.2+Math.random()*2)+"s";
+    d.style.animationDelay=(Math.random()*0.7)+"s";
+    document.body.appendChild(d);
+    (function(el){ setTimeout(function(){el.remove();},5200); })(d);
+  }
+}
+
+/* ================= SALVAR / CONTINUAR ================= */
+var SAVE_KEY="jogo-do-magnata-save-v1";
+function saveGame(){
+  try{ if(S) localStorage.setItem(SAVE_KEY, JSON.stringify(serialize())); }catch(e){}
+}
+function clearSave(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+function loadSave(){
+  try{
+    var raw=localStorage.getItem(SAVE_KEY);
+    if(!raw) return null;
+    var data=JSON.parse(raw);
+    return validateState(data)?data:null;
+  }catch(e){ return null; }
+}
+function refreshContinue(){
+  var data=loadSave();
+  if(data && (data.winner===null||data.winner===undefined)){
+    $("continueCard").style.display="";
+    $("continueInfo").textContent="Partida com "+data.players.map(function(p){return p.name;}).join(", ")+
+      " — vez de "+data.players[data.turn].name+".";
+  }else{
+    $("continueCard").style.display="none";
+  }
+}
+
+/* ================= CÓDIGO PARA O AMIGO ================= */
+function serialize(){
+  return {
+    v:1, mode:S.mode, turn:S.turn, phase:(S.phase==="debt"?"end":S.phase),
+    multiplier:1, doubles:0, round:S.round, winner:S.winner, dice:S.dice,
+    owners:S.owners, houses:S.houses, history:S.history.slice(-12),
+    players:S.players.map(function(p){
+      return {name:p.name,pawn:p.pawn,color:p.color,isBot:p.isBot,money:p.money,pos:p.pos,
+        jail:p.jail,jailTurns:p.jailTurns,freeCards:p.freeCards,alive:p.alive};
+    })
+  };
+}
+function validateState(d){
+  if(!d||typeof d!=="object") return false;
+  if(!Array.isArray(d.players)||d.players.length<2||d.players.length>4) return false;
+  if(!Array.isArray(d.owners)||d.owners.length!==TILES.length) return false;
+  if(!Array.isArray(d.houses)||d.houses.length!==TILES.length) return false;
+  if(typeof d.turn!=="number"||d.turn<0||d.turn>=d.players.length) return false;
+  for(var i=0;i<d.players.length;i++){
+    var p=d.players[i];
+    if(!p||typeof p.name!=="string"||typeof p.money!=="number"||typeof p.pos!=="number") return false;
+    p.pos=((p.pos%TILES.length)+TILES.length)%TILES.length;
+    p.pawn=p.pawn||PAWNS[i]; p.color=p.color||PCOLORS[i];
+    p.jail=!!p.jail; p.jailTurns=p.jailTurns||0; p.freeCards=p.freeCards||0;
+    p.alive=p.alive!==false; p.isBot=!!p.isBot;
+  }
+  d.owners=d.owners.map(function(o){ return (typeof o==="number"&&o>=-1&&o<d.players.length)?o:-1; });
+  d.houses=d.houses.map(function(h){ return Math.max(0,Math.min(5,h|0)); });
+  d.history=Array.isArray(d.history)?d.history.filter(function(h){return typeof h==="string";}):[];
+  d.phase=["roll","end"].indexOf(d.phase)>=0?d.phase:"roll";
+  d.multiplier=1; d.doubles=0; d.round=d.round||1;
+  d.dice=Array.isArray(d.dice)?d.dice:[6,6];
+  if(d.winner===undefined) d.winner=null;
+  return true;
+}
+function checksum(str){
+  var h=5381;
+  for(var i=0;i<str.length;i++) h=((h<<5)+h+str.charCodeAt(i))>>>0;
+  return h.toString(36);
+}
+function nextAliveIdx(from){
+  var n=from, guard=0;
+  do{ n=(n+1)%S.players.length; guard++; }while(!S.players[n].alive && guard<10);
+  return n;
+}
+function encodeState(){
+  var data=serialize();
+  /* Se a jogada já terminou, o código já vai com a vez do próximo jogador. */
+  if(data.phase==="end"){ data.turn=nextAliveIdx(data.turn); data.phase="roll"; }
+  /* Formato compacto para o código ficar curto no WhatsApp. */
+  var compact={
+    v:1, turn:data.turn, phase:data.phase, winner:data.winner,
+    owners:data.owners.map(function(o){return o+1;}).join(""),
+    houses:data.houses.join(""),
+    history:data.history.slice(-6),
+    players:data.players.map(function(p){
+      return {n:p.name,pw:p.pawn,c:p.color,b:p.isBot?1:0,m:p.money,pos:p.pos,
+        j:p.jail?1:0,jt:p.jailTurns,f:p.freeCards,a:p.alive?1:0};
+    })
+  };
+  var json=JSON.stringify(compact);
+  var b64=btoa(unescape(encodeURIComponent(json)))
+    .replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  return "MAG1."+b64+"."+checksum(b64);
+}
+function decodeState(code){
+  code=String(code||"").trim().replace(/\s+/g,"");
+  var parts=code.split(".");
+  if(parts.length!==3||parts[0]!=="MAG1") throw new Error("formato");
+  if(checksum(parts[1])!==parts[2]) throw new Error("checksum");
+  var b64=parts[1].replace(/-/g,"+").replace(/_/g,"/");
+  while(b64.length%4) b64+="=";
+  var json=decodeURIComponent(escape(atob(b64)));
+  var data=JSON.parse(json);
+  /* Expande o formato compacto do código. */
+  if(data && typeof data.owners==="string"){
+    data.owners=data.owners.split("").map(function(ch){ return Number(ch)-1; });
+    data.houses=String(data.houses||"").split("").map(function(ch){ return Number(ch)||0; });
+    data.players=(data.players||[]).map(function(p){
+      return {name:p.n,pawn:p.pw,color:p.c,isBot:!!p.b,money:p.m,pos:p.pos,
+        jail:!!p.j,jailTurns:p.jt||0,freeCards:p.f||0,alive:p.a!==0};
+    });
+    data.mode="codigo";
+  }
+  if(!validateState(data)) throw new Error("estado");
+  return data;
+}
+function importCode(code){
+  var data=decodeState(code);
+  data.mode="codigo";
+  data.players.forEach(function(p){ p.isBot=false; });
+  S=data;
+  showGame();
+  drawDie($("die1"),S.dice[0]||6); drawDie($("die2"),S.dice[1]||6);
+  setMsg("Partida carregada! Vez de "+cur().name+(cur().jail?" (na prisão ⛓️)":". Toque em Rolar dados!"));
+  log("📥 Código recebido. Vez de "+cur().name+".");
+  saveGame(); render();
+  toast("✅ Partida carregada! Vez de "+cur().name);
+}
+function showCodeModal(title,introHtml){
+  var code=encodeState();
+  var waText=encodeURIComponent("🎲 Sua vez no Jogo do Magnata! Cole este código no jogo (em “Recebi um código do amigo”):\n"+code);
+  showModal("<h3>"+title+"</h3><p>"+introHtml+"</p>"+
+    '<textarea id="codeOut" readonly aria-label="Código da jogada">'+code+"</textarea>"+
+    '<div class="row"><button class="btn-gold" id="copyCodeBtn" type="button">📋 Copiar código</button></div>'+
+    '<div class="row"><button class="btn-wa" id="waBtn" type="button">💬 Enviar pelo WhatsApp</button></div>'+
+    '<div class="row"><button class="btn-soft" id="codeCloseBtn" type="button">Fechar</button></div>'+
+    "<p class='small'>Se o botão de copiar não funcionar, toque no código, segure e escolha “Copiar”.</p>");
+  $("copyCodeBtn").onclick=function(){ copyText(code,$("codeOut")); };
+  $("waBtn").onclick=function(){ window.open("https://wa.me/?text="+waText,"_blank"); };
+  $("codeCloseBtn").onclick=hideModal;
+}
+function copyText(text,fallbackEl){
+  function fallback(){
+    if(fallbackEl){ fallbackEl.focus(); fallbackEl.select(); }
+    try{
+      if(document.execCommand && document.execCommand("copy")){ toast("📋 Código copiado!"); return; }
+    }catch(e){}
+    toast("Toque e segure no código para copiar.");
+  }
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ toast("📋 Código copiado!"); },fallback);
+    }else fallback();
+  }catch(e){ fallback(); }
+}
+function showImportModal(){
+  showModal("<h3>📥 Recebi um código do amigo</h3>"+
+    "<p>Cole o código que seu amigo te mandou. A partida carrega do ponto exato em que ele parou, e aí é a sua vez de jogar.</p>"+
+    '<textarea id="importBox2" placeholder="Cole o código aqui (começa com MAG1.)"></textarea>'+
+    "<p class='small' id='importError2' style='color:#ffb3b5'></p>"+
+    '<div class="row"><button class="btn-gold" id="importGoBtn" type="button">📥 Carregar e jogar</button>'+
+    '<button class="btn-soft" id="importCancelBtn" type="button">Cancelar</button></div>');
+  $("importGoBtn").onclick=function(){
+    try{ importCode($("importBox2").value); hideModal(); }
+    catch(e){ $("importError2").textContent="❌ Esse código não funcionou. Confira se copiou ele inteiro, sem faltar nenhum pedaço, e tente de novo."; }
+  };
+  $("importCancelBtn").onclick=hideModal;
+}
+
+/* ================= BAIXAR O JOGO ================= */
+function downloadGame(){
+  try{
+    var blob=new Blob([ORIGINAL_HTML],{type:"text/html;charset=utf-8"});
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement("a");
+    a.href=url; a.download="jogo-do-magnata.html";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); },4000);
+    toast("⬇️ Baixando o jogo! Abra o arquivo no navegador.");
+    snd("coin");
+  }catch(e){
+    toast("Não consegui baixar aqui. Tente pelo navegador do celular.");
+  }
+}
+
+/* ================= MODAL / REGRAS ================= */
+function showModal(html){ $("modal").innerHTML=html; $("overlay").classList.add("show"); }
+function hideModal(){ $("overlay").classList.remove("show"); }
+function showRules(){
+  showModal("<h3>📖 Como jogar</h3>"+
+    "<p><b>Objetivo:</b> ser o último jogador com dinheiro. Quem falir, sai do jogo.</p>"+
+    "<p>🎲 <b>Dados:</b> role os dois dados e ande o total. Dados iguais = joga de novo. Três pares seguidos = prisão!</p>"+
+    "<p>🏁 <b>Início:</b> passar ou cair no Início rende "+fmt(START_BONUS)+".</p>"+
+    "<p>🏠 <b>Comprar:</b> caiu numa propriedade livre? Compre ou passe. Quem cair na sua propriedade paga aluguel para você.</p>"+
+    "<p>🎨 <b>Grupo completo:</b> tendo todas as casas de uma cor, o aluguel base dobra e você pode construir casas e hotel (em “Propriedades”), que aumentam muito o aluguel.</p>"+
+    "<p>🚉 <b>Estações e companhias</b> também são compráveis e cobram aluguel.</p>"+
+    "<p>🃏 <b>Sorte ou Revés:</b> cartas que dão ou tiram dinheiro e mexem com seu peão.</p>"+
+    "<p>⛓️ <b>Prisão:</b> para sair, tire dados iguais (3 tentativas), pague "+fmt(JAIL_FEE)+" ou use a carta de saída.</p>"+
+    "<p>🔥 <b>Multiplicador x2/x5:</b> multiplica bônus, aluguéis e cartas da jogada. Risco e recompensa!</p>"+
+    "<p>💸 <b>Sem dinheiro?</b> Venda construções ou propriedades ao banco pela metade do preço. Se não der, é falência.</p>"+
+    "<p>💬 <b>Com amigo em outro celular:</b> cada um baixa o arquivo do jogo. Um começa a partida no modo “Amigo por código”, joga, e no fim da vez envia o código gerado pelo WhatsApp. O amigo cola o código em “Recebi um código do amigo”, joga e devolve um novo código. E assim vai, turno a turno!</p>"+
+    '<div class="row"><button class="btn-gold" id="rulesClose" type="button">Entendi, bora jogar!</button></div>');
+  $("rulesClose").onclick=hideModal;
+}
+
+/* ================= TELA INICIAL ================= */
+var MODE_HELP={
+  local:"👥 2 a 4 pessoas no mesmo celular, se revezando a cada vez.",
+  bots:"🤖 Você contra 1 a 3 robôs. Ótimo para treinar sozinho.",
+  codigo:"💬 Cada um no seu celular: jogue sua vez e envie o código da jogada pro amigo pelo WhatsApp. Ele cola o código, joga e te devolve outro. (Os dois precisam ter o arquivo do jogo baixado.)"
+};
+function renderSetupPlayers(){
+  var count=Number($("countSel").value);
+  var box=$("playerSetup"); box.innerHTML="";
+  var defaults=["Juninho","Amigo","Jogador 3","Jogador 4"];
+  for(var i=0;i<count;i++){
+    var isBot = setupMode==="bots" && i>0;
+    var wrap=document.createElement("div"); wrap.className="player-setup";
+    var pawnOptions=PAWNS.map(function(p,pi){
+      return '<option value="'+p+'"'+(pi===i?" selected":"")+">"+p+"</option>";
+    }).join("");
+    wrap.innerHTML='<span class="who">'+(isBot?"🤖 Robô "+i:"Jogador "+(i+1))+'</span>'+
+      '<input type="text" maxlength="16" value="'+(isBot?"Robô "+i:defaults[i])+'" aria-label="Nome do jogador '+(i+1)+'">'+
+      '<select aria-label="Peão do jogador '+(i+1)+'">'+pawnOptions+"</select>";
+    box.appendChild(wrap);
+  }
+  $("modeHelp").textContent=MODE_HELP[setupMode];
+}
+function startFromSetup(){
+  var rows=$("playerSetup").querySelectorAll(".player-setup");
+  var defs=[];
+  rows.forEach(function(row,i){
+    var name=row.querySelector("input").value.trim()||("Jogador "+(i+1));
+    defs.push({name:name,pawn:row.querySelector("select").value,isBot:setupMode==="bots"&&i>0});
+  });
+  clearSave();
+  newGame(setupMode,defs);
+  if(setupMode==="codigo"){
+    toast("💬 Jogue sua vez e envie o código pro amigo!");
+  }
+}
+
+/* ================= EVENTOS ================= */
+function init(){
+  buildBoard();
+  renderSetupPlayers();
+  refreshContinue();
+
+  $("downloadBtn").addEventListener("click",downloadGame);
+  $("downloadBtn2").addEventListener("click",downloadGame);
+  $("startBtn").addEventListener("click",startFromSetup);
+  $("countSel").addEventListener("change",renderSetupPlayers);
+  document.querySelectorAll("#modeSeg button").forEach(function(b){
+    b.addEventListener("click",function(){
+      setupMode=b.dataset.mode;
+      document.querySelectorAll("#modeSeg button").forEach(function(x){x.classList.toggle("on",x===b);});
+      renderSetupPlayers();
+    });
+  });
+  $("continueBtn").addEventListener("click",function(){
+    var data=loadSave();
+    if(!data){ toast("Nenhuma partida salva encontrada."); refreshContinue(); return; }
+    S=data; showGame();
+    drawDie($("die1"),S.dice[0]||6); drawDie($("die2"),S.dice[1]||6);
+    setMsg("Partida continuada! Vez de "+cur().name+".");
+    render(); maybeBot();
+  });
+  $("importBtn").addEventListener("click",function(){
+    try{ importCode($("importBox").value); $("importError").textContent=""; }
+    catch(e){ $("importError").textContent="❌ Esse código não funcionou. Confira se copiou ele inteiro, sem faltar nenhum pedaço, e tente de novo."; }
+  });
+  $("rulesBtn1").addEventListener("click",showRules);
+  $("rulesBtn2").addEventListener("click",showRules);
+  function testSound(){ snd("coin"); setTimeout(function(){snd("buy");},220); vibrate(60); toast("🔊 Som funcionando!"); }
+  $("soundTest1").addEventListener("click",testSound);
+  $("soundTest2").addEventListener("click",testSound);
+  $("soundBtn").addEventListener("click",testSound);
+  $("muteBtn").addEventListener("click",function(){
+    muted=!muted;
+    $("muteBtn").textContent=muted?"🔇 Mudo: ligado":"🔇 Mudo: desligado";
+    if(!muted) testSound();
+  });
+  $("volRange").addEventListener("input",function(){ volume=Number(this.value)/100; });
+
+  document.querySelectorAll("#multRow button").forEach(function(b){
+    b.addEventListener("click",function(){
+      if(!S||S.phase!=="roll") return;
+      S.multiplier=Number(b.dataset.mult); updateControls();
+      if(S.multiplier>1) toast("🔥 Multiplicador x"+S.multiplier+" ativado nesta jogada!");
+    });
+  });
+  $("endBtn").addEventListener("click",function(){ if(!busy) endTurn(); });
+  $("jailTryBtn").addEventListener("click",function(){ if(!busy&&S.phase==="roll") doRoll(true); });
+  $("jailPayBtn").addEventListener("click",function(){
+    var p=cur(); if(busy||S.phase!=="roll") return;
+    pay(S.turn,-1,JAIL_FEE,"sair da prisão");
+    p.jail=false; p.jailTurns=0;
+    setMsg(p.name+" pagou "+fmt(JAIL_FEE)+" e saiu da prisão. Role os dados!");
+    log(p.name+" pagou para sair da prisão.");
+    if(checkBankruptcyNeeded()){ saveGame(); return; }
+    saveGame(); render();
+  });
+  $("jailCardBtn").addEventListener("click",function(){
+    var p=cur(); if(busy||S.phase!=="roll"||p.freeCards<=0) return;
+    p.freeCards--; p.jail=false; p.jailTurns=0;
+    setMsg(p.name+" usou a carta e saiu da prisão. Role os dados!");
+    log(p.name+" usou a carta de saída da prisão.");
+    snd("coin"); saveGame(); render();
+  });
+  $("bankruptBtn").addEventListener("click",function(){ declareBankrupt(S.turn); });
+  $("propsBtn").addEventListener("click",function(){
+    $("propsCard").classList.toggle("hidden"); renderProps();
+  });
+  $("codeBtn").addEventListener("click",function(){
+    if(!S) return;
+    if(S.mode!=="codigo") S.mode="codigo";
+    var who=S.players[S.phase==="end"?nextAliveIdx(S.turn):S.turn];
+    showCodeModal("💬 Código para o amigo",
+      "Envie este código para quem vai jogar agora (<b>"+escapeHtml(who.name)+"</b>). Ele cola em “Recebi um código do amigo” no jogo dele e continua a partida.");
+  });
+  $("importBtn2").addEventListener("click",showImportModal);
+  $("finishBtn").addEventListener("click",function(){
+    if(!S) return;
+    showModal("<h3>🏁 Encerrar a partida?</h3><p>Quem tiver o maior patrimônio agora vence.</p>"+
+      '<div class="row"><button class="btn-gold" id="finishYes" type="button">Encerrar e ver vencedor</button>'+
+      '<button class="btn-soft" id="finishNo" type="button">Continuar jogando</button></div>');
+    $("finishYes").onclick=function(){
+      hideModal();
+      var best=-1,bestW=-Infinity;
+      S.players.forEach(function(p,i){ if(p.alive&&netWorth(i)>bestW){bestW=netWorth(i);best=i;} });
+      victory(best);
+    };
+    $("finishNo").onclick=hideModal;
+  });
+  $("newGameBtn").addEventListener("click",function(){
+    showModal("<h3>🔄 Nova partida?</h3><p>A partida atual será apagada.</p>"+
+      '<div class="row"><button class="btn-gold" id="newYes" type="button">Sim, nova partida</button>'+
+      '<button class="btn-soft" id="newNo" type="button">Cancelar</button></div>');
+    $("newYes").onclick=function(){ hideModal(); S=null; clearSave(); showSetup(); };
+    $("newNo").onclick=hideModal;
+  });
+  $("overlay").addEventListener("click",function(e){ if(e.target===this) hideModal(); });
+}
+document.addEventListener("DOMContentLoaded",init);
+
+/* Acesso para testes automatizados */
+window.__magnata={
+  getState:function(){ return S; },
+  encode:encodeState,
+  importCode:importCode,
+  start:function(mode,defs){ newGame(mode,defs); },
+  forceVictory:function(){ if(S) victory(0); }
+};
+</script></body></html>
